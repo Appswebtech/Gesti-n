@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gestión Total 11.7 - Filtros Rápidos por Etiquetas</title>
+<title>Gestión Total 11.8 - Conexión Inteligente Multi-Negocio</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
@@ -105,7 +105,7 @@ input:checked + .slider:before { transform: translateX(20px); }
 
 <div id="login-screen">
     <div id="login-logo-area"></div>
-    <div class="version-tag">VERSIÓN 11.7.2 (BÚSQUEDA Y NAVEGACIÓN)</div>
+    <div class="version-tag">VERSIÓN 11.8 (CONEXIÓN INTELIGENTE Y MULTI-NEGOCIO)</div>
     <input type="password" id="pin" class="pin-input" placeholder="****" maxlength="4" inputmode="numeric">
     <button class="btn btn-in" onclick="validatePin()">ENTRAR</button>
 </div>
@@ -257,17 +257,22 @@ input:checked + .slider:before { transform: translateX(20px); }
             <button class="btn-danger-clear help-trigger" onclick="confirmFullReset()" data-title="Borrado Total" data-help="Elimina por completo toda la base de datos local (requiere PIN).">Borrar todo el sistema</button>
             <div class="seccion-google">
                 <h4><i class="fab fa-google" style="color: #4285F4;"></i> Sincronización Google Cloud (Multi-Dispositivo)</h4>
-                <p style="font-size: 0.75rem; color: #aaa; margin: 5px 0 15px 0; line-height: 1.3;">Conecta tu contabilidad en tiempo real a Google Sheets.</p>
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px;">
+                <p style="font-size: 0.75rem; color: #aaa; margin: 5px 0 15px 0; line-height: 1.3;">Conecta tu contabilidad en tiempo real a Google Sheets. La cuenta elegida quedará memorizada para reconectarse automáticamente.</p>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
                     <span style="font-size: 0.8rem; font-weight: bold; color: #ccc;">Estado de Nube:</span>
                     <span id="cloud-status" class="status-badge status-disconnected">Desconectado</span>
                 </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; background: rgba(0,0,0,0.45); padding: 8px 10px; border-radius: 8px; border: 1px solid #222;">
+                    <span style="font-size: 0.75rem; font-weight: bold; color: #888;">Correo en memoria:</span>
+                    <span id="cloud-linked-email" style="font-size: 0.75rem; font-weight: bold; color: #666; word-break: break-all; text-align: right;">Ninguno</span>
+                </div>
                 <button id="btn-connect-google" class="btn btn-cap" style="background: #4285F4; color: white; margin: 0;" onclick="handleAuthClick()"><i class="fas fa-link" style="margin-right: 8px;"></i> Conectar con Google</button>
+                <button id="btn-switch-google" class="btn btn-grey" style="background: #141414; border: 1px solid #4285F4; color: #3498db; margin-top: 10px; margin-bottom: 0;" onclick="handleSwitchAccountClick()"><i class="fas fa-exchange-alt" style="margin-right: 8px;"></i> Cambiar correo (Otro negocio)</button>
                 <button id="btn-sync-now" class="btn btn-in" style="background: #25D366; color: black; margin-top: 12px; display: none;" onclick="forceManualSync()"><i class="fas fa-sync-alt" style="margin-right: 8px;"></i> Sincronizar / Refrescar Pantalla</button>
             </div>
         </div>
     </div>
-    <div class="version-tag" style="margin-top: 20px;">VERSIÓN 11.7.2 (BÚSQUEDA Y NAVEGACIÓN)</div>
+    <div class="version-tag" style="margin-top: 20px;">VERSIÓN 11.8 (CONEXIÓN INTELIGENTE Y MULTI-NEGOCIO)</div>
 </div>
 
 <div id="help-card"><span class="close-x" onclick="document.getElementById('help-card').style.display='none'">×</span><h3 id="help-title" style="color:#0026ff; margin-top:0;"></h3><p id="help-text" style="font-size:0.9rem; color:#ccc; line-height:1.4; margin-bottom:0;"></p></div>
@@ -287,9 +292,12 @@ input:checked + .slider:before { transform: translateX(20px); }
 const GOOGLE_CLIENT_ID = "693355999990-h7apq2o145bm3h38usnelk0jllltva7t.apps.googleusercontent.com";
 const GOOGLE_API_KEY = "AIzaSyAhA8zrHsFFsuLMNcZH01p9ZAig7roK1Ac";
 const GOOGLE_DISCOVERY_DOCS = ["https://sheets.googleapis.com/$discovery/rest?version=v4", "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"];
-const GOOGLE_SCOPES = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file";
+const GOOGLE_SCOPES = "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
 
 let tokenClient; let gapiInited = false; let gisInited = false; let spreadsheetId = localStorage.getItem('copo_spreadsheet_id') || null;
+let linkedGoogleEmail = localStorage.getItem('copo_linked_email') || "";
+let needsSilentReconnect = false; let isSilentRefreshInProgress = false; let lastSilentRefreshAttempt = 0;
+
 let secure_pin_hash = localStorage.getItem('copo_pin_hash') || "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
 let movements = JSON.parse(localStorage.getItem('copo_data')) || [];
 let staff = JSON.parse(localStorage.getItem('copo_staff')) || [];
@@ -344,17 +352,33 @@ window.onload = function() {
     applyBusinessIdentity(); if(bizData.name) document.getElementById('biz-name-input').value = bizData.name; if(bizData.owner) document.getElementById('owner-name-input').value = bizData.owner; 
     setMainDateToNow(); setInterval(setMainDateToNow, 1000);
     const mainDateInp = document.getElementById('main-date-input'); if(mainDateInp) { mainDateInp.addEventListener('input', () => { userInterruptedClock = true; }); }
-    updateUI(); renderStaff(); initManual(); gapiLoad(); gisInit();
+    updateUI(); renderStaff(); initManual(); updateLinkedEmailUI(); gapiLoad(); gisInit();
     document.addEventListener('click', function(e) { 
         if (!e.target.closest('.tags-container') && !e.target.closest('.search-input-wrapper')) { 
             const dd = document.getElementById('tags-dropdown'); if (dd) dd.style.display = 'none'; 
             const ddMain = document.getElementById('main-search-tags-dropdown'); if (ddMain) ddMain.style.display = 'none';
             const ddCierre = document.getElementById('cierre-search-tags-dropdown'); if (ddCierre) ddCierre.style.display = 'none';
-        } 
+        }
+        handleUserGestureReconnect();
     });
-    updateSyncToggleUI(); window.addEventListener('online', updateSyncToggleUI); window.addEventListener('offline', updateSyncToggleUI);
-    setInterval(async () => { updateSyncToggleUI(); if (window.syncOverride || !navigator.onLine) return; if (gapiInited && gapi.client.getToken() && !window.isBackgroundSyncInProgress) { window.isBackgroundSyncInProgress = true; try { await pullFromCloud(); await syncToCloud(); } catch (e) {} finally { window.isBackgroundSyncInProgress = false; } } }, 20000);
-    setInterval(async () => { if (gapiInited && gapi.client.getToken()) { await refreshGoogleTokenSilently(); } }, 1800000); // Cada 30 min
+    document.addEventListener('touchend', handleUserGestureReconnect, { passive: true });
+    updateSyncToggleUI(); window.addEventListener('online', () => { updateSyncToggleUI(); handleUserGestureReconnect(); }); window.addEventListener('offline', updateSyncToggleUI);
+    setInterval(async () => { 
+        updateSyncToggleUI(); 
+        if (window.syncOverride || !navigator.onLine) return; 
+        if (gapiInited && linkedGoogleEmail && !isGoogleTokenValid()) {
+            await refreshGoogleTokenSilently();
+        }
+        if (gapiInited && isGoogleTokenValid() && !window.isBackgroundSyncInProgress) { 
+            window.isBackgroundSyncInProgress = true; 
+            try { await pullFromCloud(); await syncToCloud(); } catch (e) {} finally { window.isBackgroundSyncInProgress = false; } 
+        } 
+    }, 20000);
+    setInterval(async () => { 
+        if (gapiInited && (isGoogleTokenValid() || linkedGoogleEmail)) { 
+            await refreshGoogleTokenSilently(); 
+        } 
+    }, 1800000); // Cada 30 min
 };
 
 // -------------------------------------------------------------
@@ -399,19 +423,158 @@ function sortStaffShifts(shifts) {
     });
 }
 
+// -------------------------------------------------------------
+// GESTIÓN DE CORREO MEMORIZADO Y AUTO-RECONEXIÓN GOOGLE CLOUD
+// -------------------------------------------------------------
+function saveGoogleToken(resp) {
+    if (!resp || !resp.access_token) return;
+    localStorage.setItem('google_access_token', resp.access_token);
+    const expiresInSec = parseInt(resp.expires_in, 10) || 3500;
+    const expiresAt = Date.now() + Math.max(expiresInSec - 120, 60) * 1000;
+    localStorage.setItem('google_token_expires_at', expiresAt.toString());
+    if (gapiInited) {
+        gapi.client.setToken({ access_token: resp.access_token });
+    }
+}
+
+function isGoogleTokenValid() {
+    if (!gapiInited || !gapi.client.getToken()) return false;
+    const expiresAt = parseInt(localStorage.getItem('google_token_expires_at') || '0', 10);
+    if (!expiresAt) {
+        localStorage.setItem('google_token_expires_at', (Date.now() + 300000).toString());
+        return true;
+    }
+    return Date.now() < expiresAt;
+}
+
+function setLinkedGoogleEmail(email) {
+    linkedGoogleEmail = (email || "").trim();
+    if (linkedGoogleEmail) {
+        localStorage.setItem('copo_linked_email', linkedGoogleEmail);
+    } else {
+        localStorage.removeItem('copo_linked_email');
+    }
+    updateLinkedEmailUI();
+}
+
+function updateLinkedEmailUI() {
+    const el = document.getElementById('cloud-linked-email');
+    if (!el) return;
+    if (linkedGoogleEmail) {
+        el.innerText = linkedGoogleEmail;
+        el.style.color = "#3498db";
+    } else {
+        el.innerText = "Ninguno";
+        el.style.color = "#666";
+    }
+}
+
+async function fetchAndSaveGoogleEmail(accessToken) {
+    if (!accessToken) return "";
+    try {
+        const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { 'Authorization': 'Bearer ' + accessToken }
+        });
+        if (res.ok) {
+            const info = await res.json();
+            if (info && info.email) {
+                setLinkedGoogleEmail(info.email);
+                return info.email;
+            }
+        }
+    } catch (e) {}
+    try {
+        if (gapiInited && gapi.client.drive) {
+            const driveRes = await gapi.client.drive.about.get({ fields: 'user(emailAddress)' });
+            const email = driveRes && driveRes.result && driveRes.result.user && driveRes.result.user.emailAddress;
+            if (email) {
+                setLinkedGoogleEmail(email);
+                return email;
+            }
+        }
+    } catch (e) {}
+    return linkedGoogleEmail || "";
+}
+
+function resetLocalBusinessState() {
+    movements = [];
+    staff = [];
+    cierres = [];
+    trashMovements = [];
+    trashPlanilla = [];
+    virtualProfitBase = 0;
+    lastResetDate = new Date(0).toISOString();
+    deletedShiftIds = [];
+    bizData = { name: "Gestión Total", owner: "", logo: "", logoDriveId: "" };
+    savedTags = ['Mayca', 'Palí', 'Gasolina', 'Planilla', 'Uso Externo Personal', 'Luz', 'Alquiler'];
+    spreadsheetId = null;
+    papeleraChecked = false;
+    mainSearchTags = [];
+    cierreSearchTags = [];
+
+    localStorage.removeItem('copo_data');
+    localStorage.removeItem('copo_staff');
+    localStorage.removeItem('copo_cierres');
+    localStorage.removeItem('copo_trash');
+    localStorage.removeItem('copo_trash_planilla');
+    localStorage.removeItem('copo_virtual_profit');
+    localStorage.removeItem('copo_last_reset');
+    localStorage.removeItem('copo_deleted_shifts');
+    localStorage.removeItem('copo_biz_data');
+    localStorage.removeItem('copo_tags');
+    localStorage.removeItem('copo_spreadsheet_id');
+    localStorage.removeItem('copo_last_cloud_pull');
+
+    if (document.getElementById('biz-name-input')) document.getElementById('biz-name-input').value = bizData.name;
+    if (document.getElementById('owner-name-input')) document.getElementById('owner-name-input').value = "";
+    renderSearchPills('main');
+    renderSearchPills('cierre');
+    applyBusinessIdentity();
+    updateUI();
+    renderStaff();
+}
+
+async function handleUserGestureReconnect() {
+    if (window.syncOverride || !navigator.onLine) return;
+    if (!gapiInited || !gisInited) return;
+    if (!linkedGoogleEmail) return;
+    if (isGoogleTokenValid() && !needsSilentReconnect) return;
+    if (isSilentRefreshInProgress) return;
+
+    const ok = await refreshGoogleTokenSilently();
+    if (ok && !window.isBackgroundSyncInProgress) {
+        window.isBackgroundSyncInProgress = true;
+        try {
+            await pullFromCloud();
+            await syncToCloud();
+        } catch (e) {} finally {
+            window.isBackgroundSyncInProgress = false;
+        }
+    }
+}
+
 function updateSyncStatusBadge() {
     const statusBadge = document.getElementById('cloud-status');
+    updateLinkedEmailUI();
     if (!statusBadge) return;
-    if (gapiInited && gapi.client.getToken()) {
+    if (gapiInited && isGoogleTokenValid()) {
         statusBadge.innerText = "Conectado";
         statusBadge.className = "status-badge status-connected";
         statusBadge.style.backgroundColor = "";
         statusBadge.style.color = "";
+        statusBadge.style.border = "";
+    } else if (linkedGoogleEmail) {
+        statusBadge.innerText = "En espera (Auto-reconexión)";
+        statusBadge.className = "status-badge";
+        statusBadge.style.backgroundColor = "rgba(52, 152, 219, 0.15)";
+        statusBadge.style.color = "#3498db";
+        statusBadge.style.border = "1px solid #3498db";
     } else {
         statusBadge.innerText = "Desconectado";
         statusBadge.className = "status-badge status-disconnected";
         statusBadge.style.backgroundColor = "";
         statusBadge.style.color = "";
+        statusBadge.style.border = "";
     }
 }
 
@@ -422,21 +585,54 @@ function gapiLoad() { gapi.load('client', initializeGapiClient); }
 async function initializeGapiClient() { 
     await gapi.client.init({ apiKey: GOOGLE_API_KEY, discoveryDocs: GOOGLE_DISCOVERY_DOCS }); 
     gapiInited = true; 
+    updateLinkedEmailUI();
     let savedToken = localStorage.getItem('google_access_token'); 
     if (savedToken) { gapi.client.setToken({ access_token: savedToken }); } 
-    if (gapi.client.getToken() !== null) { 
+    if (isGoogleTokenValid()) { 
         document.getElementById('btn-sync-now').style.display = "block"; 
         updateSyncStatusBadge(); 
-        if (!window.syncOverride && navigator.onLine) { await pullFromCloud(); } 
-    } 
+        if (!window.syncOverride && navigator.onLine) { 
+            if (!linkedGoogleEmail) {
+                await fetchAndSaveGoogleEmail(savedToken);
+            }
+            await pullFromCloud(); 
+        } 
+    } else if (linkedGoogleEmail || savedToken) {
+        gapi.client.setToken(null);
+        needsSilentReconnect = true;
+        updateSyncStatusBadge();
+        if (!window.syncOverride && navigator.onLine && gisInited) {
+            let ok = await refreshGoogleTokenSilently();
+            if (ok) {
+                await pullFromCloud();
+            }
+        }
+    } else {
+        updateSyncStatusBadge();
+    }
 }
-function gisInit() { tokenClient = google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT_ID, scope: GOOGLE_SCOPES, callback: '', }); gisInited = true; }
+
+function gisInit() { 
+    const initOpts = { client_id: GOOGLE_CLIENT_ID, scope: GOOGLE_SCOPES, callback: '' };
+    if (linkedGoogleEmail) {
+        initOpts.hint = linkedGoogleEmail;
+    }
+    tokenClient = google.accounts.oauth2.initTokenClient(initOpts); 
+    gisInited = true; 
+    if (needsSilentReconnect && !window.syncOverride && navigator.onLine && gapiInited) {
+        refreshGoogleTokenSilently().then(ok => { if (ok) pullFromCloud(); });
+    }
+}
 
 function handleAuthClick() {
+    if (!gisInited || !tokenClient) {
+        return showMsg("Los servicios de Google aún están cargando. Intenta de nuevo en un segundo.");
+    }
     tokenClient.callback = async (resp) => { 
-        if (resp.error !== undefined) { throw (resp); } 
-        localStorage.setItem('google_access_token', resp.access_token); 
-        gapi.client.setToken({ access_token: resp.access_token });
+        if (resp.error !== undefined || !resp.access_token) { return; } 
+        saveGoogleToken(resp);
+        needsSilentReconnect = false;
+        await fetchAndSaveGoogleEmail(resp.access_token);
         updateSyncStatusBadge(); 
         document.getElementById('btn-sync-now').style.display = "block"; 
         let id = await checkAndCreateSpreadsheet(); 
@@ -446,30 +642,119 @@ function handleAuthClick() {
             if (check.result.values && check.result.values.length > 0) cloudHasData = true; 
         } catch(e){} 
         if (cloudHasData) { 
-            showMsg("¡Enlazado con éxito! Fusionando datos de la nube..."); 
+            showMsg(`¡Enlazado con éxito (${linkedGoogleEmail || 'Google'})! Fusionando datos de la nube...`); 
             await pullFromCloud(); 
         } else { 
-            showMsg("¡Enlazado con éxito! Subiendo tus datos locales por primera vez..."); 
+            showMsg(`¡Enlazado con éxito (${linkedGoogleEmail || 'Google'})! Subiendo tus datos locales por primera vez...`); 
             await syncToCloud(); 
         } 
     };
-    if (gapi.client.getToken() === null) { tokenClient.requestAccessToken({prompt: 'consent'}); } else { tokenClient.requestAccessToken({prompt: ''}); }
+    if (linkedGoogleEmail) { 
+        tokenClient.requestAccessToken({ prompt: '', hint: linkedGoogleEmail, login_hint: linkedGoogleEmail }); 
+    } else { 
+        tokenClient.requestAccessToken({ prompt: 'select_account' }); 
+    }
+}
+
+function handleSwitchAccountClick() {
+    if (!gisInited || !tokenClient) {
+        return showMsg("Los servicios de Google aún están cargando. Intenta de nuevo en un segundo.");
+    }
+    showConfirm(
+        "¿Deseas cambiar de correo de Google para usar otro negocio? Se cargarán los datos del nuevo correo y quedará guardado en memoria para la conexión automática.",
+        () => {
+            const previousEmail = linkedGoogleEmail.toLowerCase().trim();
+
+            tokenClient.callback = async (resp) => {
+                if (resp.error !== undefined || !resp.access_token) {
+                    return;
+                }
+                saveGoogleToken(resp);
+                needsSilentReconnect = false;
+
+                const detectedEmail = await fetchAndSaveGoogleEmail(resp.access_token);
+                const newEmailNorm = (detectedEmail || "").toLowerCase().trim();
+
+                if (newEmailNorm && newEmailNorm !== previousEmail) {
+                    resetLocalBusinessState();
+                    setLinkedGoogleEmail(detectedEmail);
+                } else if (!previousEmail && newEmailNorm) {
+                    spreadsheetId = null;
+                    papeleraChecked = false;
+                    localStorage.removeItem('copo_spreadsheet_id');
+                    setLinkedGoogleEmail(detectedEmail);
+                }
+
+                updateSyncStatusBadge();
+                const syncBtn = document.getElementById('btn-sync-now');
+                if (syncBtn) syncBtn.style.display = "block";
+
+                let id = await checkAndCreateSpreadsheet();
+                let cloudHasData = false;
+                try {
+                    let check = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: id, range: "Contabilidad!A2:A2" });
+                    if (check.result.values && check.result.values.length > 0) cloudHasData = true;
+                } catch (e) {}
+
+                if (cloudHasData) {
+                    await pullFromCloud();
+                    showMsg(`¡Cuenta cambiada a ${linkedGoogleEmail || 'nuevo correo'}! Datos del negocio cargados y memorizados.`);
+                } else {
+                    await syncToCloud();
+                    showMsg(`¡Cuenta cambiada a ${linkedGoogleEmail || 'nuevo correo'}! Base de datos lista y memorizada para conexión automática.`);
+                }
+            };
+
+            tokenClient.requestAccessToken({ prompt: 'select_account' });
+        }
+    );
 }
 
 async function refreshGoogleTokenSilently() { 
+    if (!gisInited || !tokenClient) return false;
+    if (isSilentRefreshInProgress) return false;
+    if (Date.now() - lastSilentRefreshAttempt < 10000) return false;
+
+    isSilentRefreshInProgress = true;
+    lastSilentRefreshAttempt = Date.now();
+
     return new Promise((resolve) => { 
-        if (!tokenClient) return resolve(false); 
-        tokenClient.callback = (resp) => { 
-            if (resp.error !== undefined) { 
+        const timeoutId = setTimeout(() => {
+            isSilentRefreshInProgress = false;
+            resolve(false);
+        }, 12000);
+
+        tokenClient.callback = async (resp) => { 
+            clearTimeout(timeoutId);
+            isSilentRefreshInProgress = false;
+            if (resp.error !== undefined || !resp.access_token) { 
+                needsSilentReconnect = Boolean(linkedGoogleEmail);
+                updateSyncStatusBadge();
                 resolve(false); 
             } else { 
-                localStorage.setItem('google_access_token', resp.access_token); 
-                gapi.client.setToken({ access_token: resp.access_token }); 
+                saveGoogleToken(resp);
+                needsSilentReconnect = false;
+                if (!linkedGoogleEmail) {
+                    await fetchAndSaveGoogleEmail(resp.access_token);
+                }
                 updateSyncStatusBadge();
+                const syncBtn = document.getElementById('btn-sync-now');
+                if (syncBtn) syncBtn.style.display = "block";
                 resolve(true); 
             } 
         }; 
-        try { tokenClient.requestAccessToken({ prompt: 'none' }); } catch(e) { resolve(false); }
+        try { 
+            const reqOpts = { prompt: 'none' };
+            if (linkedGoogleEmail) {
+                reqOpts.hint = linkedGoogleEmail;
+                reqOpts.login_hint = linkedGoogleEmail;
+            }
+            tokenClient.requestAccessToken(reqOpts); 
+        } catch(e) { 
+            clearTimeout(timeoutId);
+            isSilentRefreshInProgress = false;
+            resolve(false); 
+        }
     }); 
 }
 
@@ -504,7 +789,7 @@ async function downloadDriveImageAsBase64(fileId) { if (!gapiInited || !gapi.cli
 
 async function uploadImageToDrive(base64DataUrl, fileName) { 
     if (!gapiInited) return null; 
-    if (!gapi.client.getToken()) {
+    if (!isGoogleTokenValid()) {
         let refreshed = await refreshGoogleTokenSilently();
         if (!refreshed) return null;
     }
@@ -550,7 +835,15 @@ async function uploadImageToDrive(base64DataUrl, fileName) {
 }
 
 async function pullFromCloud(isRetry = false) {
-    if (!gapiInited || !gapi.client.getToken()) return;
+    if (!gapiInited) return;
+    if (!isGoogleTokenValid()) {
+        if (linkedGoogleEmail && !isRetry) {
+            let ok = await refreshGoogleTokenSilently();
+            if (!ok) return;
+        } else {
+            return;
+        }
+    }
     try {
         let id = await checkAndCreateSpreadsheet(); if (!id) return;
         await ensurePapeleraSheetsExist(id);
@@ -631,6 +924,7 @@ async function pullFromCloud(isRetry = false) {
                 if (r[0] === 'tags') { try { let cloudTags = JSON.parse(r[1]); let unified = [...savedTags]; cloudTags.forEach(ct => { if (!unified.some(t => t.toLowerCase().trim() === ct.toLowerCase().trim())) { unified.push(ct); } }); savedTags = unified; localStorage.setItem('copo_tags', JSON.stringify(savedTags)); } catch(e){} }
                 if (r[0] === 'copo_pin_hash') { secure_pin_hash = r[1]; localStorage.setItem('copo_pin_hash', secure_pin_hash); } if (r[0] === 'copo_raw_pin') { localStorage.setItem('copo_raw_pin', r[1]); }
                 if (r[0] === 'deleted_shifts') { try { let cloudDelShifts = JSON.parse(r[1]); let unifiedDel = [...new Set([...deletedShiftIds, ...cloudDelShifts])]; deletedShiftIds = unifiedDel; localStorage.setItem('copo_deleted_shifts', JSON.stringify(deletedShiftIds)); } catch(e){} }
+                if (r[0] === 'linked_email' && r[1] && !linkedGoogleEmail) { setLinkedGoogleEmail(r[1]); }
             });
             if (!window.isBackgroundSyncInProgress && bizData.logoDriveId && bizData.logoDriveId !== oldBizLogoDriveId) { let b64 = await downloadDriveImageAsBase64(bizData.logoDriveId); if (b64) { bizData.logo = b64; } }
             if (!window.isBackgroundSyncInProgress && (oldBizName !== bizData.name || oldBizOwner !== bizData.owner || oldBizLogoDriveId !== bizData.logoDriveId || oldLastResetDate !== lastResetDate || oldVirtualProfitBase !== virtualProfitBase || oldTags !== JSON.stringify(savedTags) || oldDeletedShifts !== JSON.stringify(deletedShiftIds))) { localStorage.setItem('copo_biz_data', JSON.stringify(bizData)); applyBusinessIdentity(); if(document.getElementById('biz-name-input')) document.getElementById('biz-name-input').value = bizData.name; if(document.getElementById('owner-name-input')) document.getElementById('owner-name-input').value = bizData.owner; hasChanges = true; }
@@ -640,7 +934,15 @@ async function pullFromCloud(isRetry = false) {
 }
 
 async function syncToCloud(isRetry = false) {
-    if (!gapiInited || !gapi.client.getToken() || window.syncOverride) return;
+    if (!gapiInited || window.syncOverride) return;
+    if (!isGoogleTokenValid()) {
+        if (linkedGoogleEmail && !isRetry) {
+            let ok = await refreshGoogleTokenSilently();
+            if (!ok) return;
+        } else {
+            return;
+        }
+    }
     const statusBadge = document.getElementById('cloud-status');
     if (statusBadge && !window.isBackgroundSyncInProgress) { statusBadge.innerText = "Sincronizando..."; statusBadge.className = "status-badge"; statusBadge.style.backgroundColor = "#ffcc00"; statusBadge.style.color = "black"; }
     try {
@@ -659,7 +961,7 @@ async function syncToCloud(isRetry = false) {
         let papeleraPlanillaRows = [['Empleado', 'Fecha Eliminación', 'JSON Completo']];
         trashPlanilla.forEach(tp => { papeleraPlanillaRows.push([ tp.staffName || '', tp.deletedAt || '', JSON.stringify(tp) ]); });
 
-        let configRows = [ ['Propiedad', 'Valor'], ['biz_name', bizData.name || ''], ['biz_owner', bizData.owner || ''], ['biz_logo_drive_id', bizData.logoDriveId || ''], ['last_reset', lastResetDate || new Date(0).toISOString()], ['virtual_profit', virtualProfitBase.toString()], ['tags', JSON.stringify(savedTags)], ['copo_pin_hash', secure_pin_hash], ['copo_raw_pin', localStorage.getItem('copo_raw_pin') || '1234'], ['deleted_shifts', JSON.stringify(deletedShiftIds)] ];
+        let configRows = [ ['Propiedad', 'Valor'], ['biz_name', bizData.name || ''], ['biz_owner', bizData.owner || ''], ['biz_logo_drive_id', bizData.logoDriveId || ''], ['last_reset', lastResetDate || new Date(0).toISOString()], ['virtual_profit', virtualProfitBase.toString()], ['tags', JSON.stringify(savedTags)], ['copo_pin_hash', secure_pin_hash], ['copo_raw_pin', localStorage.getItem('copo_raw_pin') || '1234'], ['deleted_shifts', JSON.stringify(deletedShiftIds)], ['linked_email', linkedGoogleEmail || ''] ];
 
         await gapi.client.sheets.spreadsheets.values.clear({ spreadsheetId: id, range: "Contabilidad!A1:Z10000" });
         await gapi.client.sheets.spreadsheets.values.update({ spreadsheetId: id, range: "Contabilidad!A1", valueInputOption: "USER_ENTERED", resource: { values: contabilidadRows } });
@@ -692,7 +994,17 @@ async function syncToCloud(isRetry = false) {
     }
 }
 
-async function forceManualSync() { await pullFromCloud(); await syncToCloud(); showMsg("¡Refrescamiento bidireccional completado! Datos alineados con la nube."); }
+async function forceManualSync() { 
+    if (!isGoogleTokenValid()) {
+        let ok = await refreshGoogleTokenSilently();
+        if (!ok) {
+            return handleAuthClick();
+        }
+    }
+    await pullFromCloud(); 
+    await syncToCloud(); 
+    showMsg("¡Refrescamiento bidireccional completado! Datos alineados con la nube."); 
+}
 
 let manualTimer;
 function initManual() { document.addEventListener('contextmenu', e => { if(e.target.closest('.help-trigger')) e.preventDefault(); }); const handleStart = (e) => { const el = e.target.closest('.help-trigger'); if(!el) return; clearTimeout(manualTimer); manualTimer = setTimeout(() => { if ("vibrate" in navigator) navigator.vibrate(50); document.getElementById('help-title').innerText = el.dataset.title; document.getElementById('help-text').innerText = el.dataset.help; document.getElementById('help-card').style.display = 'block'; }, 1500); }; const handleCancel = () => clearTimeout(manualTimer); document.addEventListener('mousedown', handleStart); document.addEventListener('touchstart', handleStart, {passive: true}); document.addEventListener('mouseup', handleCancel); document.addEventListener('mouseleave', handleCancel); document.addEventListener('touchend', handleCancel); }
@@ -711,7 +1023,7 @@ function updateBusinessLogo(input) {
             let dataUrl = await compressImage(rawDataUrl, 2000, 0.85);
             bizData.logo = dataUrl; 
             applyBusinessIdentity(); 
-            if (gapiInited && gapi.client.getToken()) { 
+            if (gapiInited && (isGoogleTokenValid() || linkedGoogleEmail)) { 
                 const statusBadge = document.getElementById('cloud-status'); 
                 if (statusBadge) statusBadge.innerText = "Subiendo a Drive..."; 
                 try {
@@ -852,7 +1164,7 @@ function processTableFile(input) {
             let compressedUrl = await compressImage(rawDataUrl, 2000, 0.85); 
             let finalUrl = compressedUrl; 
 
-            if (gapiInited && gapi.client.getToken()) { 
+            if (gapiInited && (isGoogleTokenValid() || linkedGoogleEmail)) { 
                 if (statusBadge) statusBadge.innerText = "Fletando archivo..."; 
                 try { 
                     let res = await uploadImageToDrive(compressedUrl, `Factura_${targetMoveId}_${file.name}`); 
@@ -899,8 +1211,8 @@ function processTableFile(input) {
     } 
 }
 
-function exportDataBackup() { const backupPackage = { version: "11.7.2", exportDate: new Date().toISOString(), copo_pin_hash: secure_pin_hash, copo_data: movements, copo_staff: staff, copo_cierres: cierres, copo_trash: trashMovements, copo_trash_planilla: trashPlanilla, copo_virtual_profit: virtualProfitBase, copo_last_reset: lastResetDate, bizData: bizData, copo_tags: savedTags, copo_deleted_shifts: deletedShiftIds }; const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupPackage)); const downloadAnchor = document.createElement('a'); downloadAnchor.setAttribute("href", dataStr); downloadAnchor.setAttribute("download", `Respaldo_Contable_GestionTotal_${new Date().toISOString().slice(0,10)}.json`); document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove(); showMsg("Copia de seguridad exportada con éxito."); }
-function importDataBackup(input) { const file = input.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = function(e) { try { const importedPackage = JSON.parse(e.target.result); if (!importedPackage.copo_data || !importedPackage.copo_pin_hash || !importedPackage.copo_staff) { return showMsg("Error: Archivo inválido."); } showConfirm("¿Está seguro de restaurar esta copia de seguridad?", () => { localStorage.setItem('copo_pin_hash', importedPackage.copo_pin_hash); localStorage.setItem('copo_data', JSON.stringify(importedPackage.copo_data)); localStorage.setItem('copo_staff', JSON.stringify(importedPackage.copo_staff)); localStorage.setItem('copo_cierres', JSON.stringify(importedPackage.copo_cierres || [])); localStorage.setItem('copo_trash', JSON.stringify(importedPackage.copo_trash || [])); localStorage.setItem('copo_trash_planilla', JSON.stringify(importedPackage.copo_trash_planilla || [])); localStorage.setItem('copo_virtual_profit', importedPackage.copo_virtual_profit || 0); localStorage.setItem('copo_last_reset', importedPackage.copo_last_reset || new Date(0).toISOString()); if(importedPackage.copo_tags) { localStorage.setItem('copo_tags', JSON.stringify(importedPackage.copo_tags)); savedTags = importedPackage.copo_tags; } localStorage.setItem('copo_deleted_shifts', JSON.stringify(importedPackage.copo_deleted_shifts || [])); let bData = importedPackage.bizData || { name: "Gestión Total", owner: "", logo: "", logoDriveId: "" }; localStorage.setItem('copo_biz_data', JSON.stringify(bData)); secure_pin_hash = importedPackage.copo_pin_hash; movements = importedPackage.copo_data; staff = importedPackage.copo_staff; cierres = importedPackage.cierres || []; trashMovements = importedPackage.copo_trash || []; trashPlanilla = importedPackage.copo_trash_planilla || []; virtualProfitBase = parseFloat(importedPackage.copo_virtual_profit || 0); lastResetDate = importedPackage.copo_last_reset || new Date(0).toISOString(); deletedShiftIds = importedPackage.copo_deleted_shifts || []; bizData = bData; if(bizData.name) document.getElementById('biz-name-input').value = bizData.name; if(bizData.owner) document.getElementById('owner-name-input').value = bizData.owner; applyBusinessIdentity(); userInterruptedClock = false; setMainDateToNow(); updateUI(); renderStaff(); syncToCloud(); showMsg("¡Restauración Completa!"); }); } catch (err) { showMsg("Error crítico al procesar el archivo."); } input.value = ""; }; reader.readAsText(file); }
+function exportDataBackup() { const backupPackage = { version: "11.8", exportDate: new Date().toISOString(), copo_pin_hash: secure_pin_hash, copo_data: movements, copo_staff: staff, copo_cierres: cierres, copo_trash: trashMovements, copo_trash_planilla: trashPlanilla, copo_virtual_profit: virtualProfitBase, copo_last_reset: lastResetDate, bizData: bizData, copo_tags: savedTags, copo_deleted_shifts: deletedShiftIds, copo_linked_email: linkedGoogleEmail }; const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupPackage)); const downloadAnchor = document.createElement('a'); downloadAnchor.setAttribute("href", dataStr); downloadAnchor.setAttribute("download", `Respaldo_Contable_GestionTotal_${new Date().toISOString().slice(0,10)}.json`); document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove(); showMsg("Copia de seguridad exportada con éxito."); }
+function importDataBackup(input) { const file = input.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = function(e) { try { const importedPackage = JSON.parse(e.target.result); if (!importedPackage.copo_data || !importedPackage.copo_pin_hash || !importedPackage.copo_staff) { return showMsg("Error: Archivo inválido."); } showConfirm("¿Está seguro de restaurar esta copia de seguridad?", () => { localStorage.setItem('copo_pin_hash', importedPackage.copo_pin_hash); localStorage.setItem('copo_data', JSON.stringify(importedPackage.copo_data)); localStorage.setItem('copo_staff', JSON.stringify(importedPackage.copo_staff)); localStorage.setItem('copo_cierres', JSON.stringify(importedPackage.copo_cierres || [])); localStorage.setItem('copo_trash', JSON.stringify(importedPackage.copo_trash || [])); localStorage.setItem('copo_trash_planilla', JSON.stringify(importedPackage.copo_trash_planilla || [])); localStorage.setItem('copo_virtual_profit', importedPackage.copo_virtual_profit || 0); localStorage.setItem('copo_last_reset', importedPackage.copo_last_reset || new Date(0).toISOString()); if(importedPackage.copo_tags) { localStorage.setItem('copo_tags', JSON.stringify(importedPackage.copo_tags)); savedTags = importedPackage.copo_tags; } localStorage.setItem('copo_deleted_shifts', JSON.stringify(importedPackage.copo_deleted_shifts || [])); let bData = importedPackage.bizData || { name: "Gestión Total", owner: "", logo: "", logoDriveId: "" }; localStorage.setItem('copo_biz_data', JSON.stringify(bData)); if (importedPackage.copo_linked_email) { setLinkedGoogleEmail(importedPackage.copo_linked_email); } secure_pin_hash = importedPackage.copo_pin_hash; movements = importedPackage.copo_data; staff = importedPackage.copo_staff; cierres = importedPackage.cierres || []; trashMovements = importedPackage.copo_trash || []; trashPlanilla = importedPackage.copo_trash_planilla || []; virtualProfitBase = parseFloat(importedPackage.copo_virtual_profit || 0); lastResetDate = importedPackage.copo_last_reset || new Date(0).toISOString(); deletedShiftIds = importedPackage.copo_deleted_shifts || []; bizData = bData; if(bizData.name) document.getElementById('biz-name-input').value = bizData.name; if(bizData.owner) document.getElementById('owner-name-input').value = bizData.owner; applyBusinessIdentity(); userInterruptedClock = false; setMainDateToNow(); updateUI(); renderStaff(); syncToCloud(); showMsg("¡Restauración Completa!"); }); } catch (err) { showMsg("Error crítico al procesar el archivo."); } input.value = ""; }; reader.readAsText(file); }
 function filtrarMovimientos() { updateUI(); }
 
 function saveStaff() { localStorage.setItem('copo_staff', JSON.stringify(staff)); }
@@ -1210,7 +1522,7 @@ function closeModal(id) {
 }
 
 function zoomImage(s, id = null, staffIdx = null) { currentZoomedId = id; currentZoomedStaffIdx = staffIdx; let displaySrc = s; if (displaySrc && displaySrc.includes("drive.google.com")) { let idMatch = displaySrc.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || displaySrc.match(/id=([a-zA-Z0-9_-]+)/); if (idMatch && idMatch[1]) { displaySrc = `https://docs.google.com/uc?export=download&id=${idMatch[1]}`; } } const imgEl = document.getElementById('imgZoom'); const cloudCont = document.getElementById('cloud-img-container'); const openBtn = document.getElementById('btnOpenExternalDrive'); if (s.startsWith("http")) { if (imgEl) imgEl.style.display = 'none'; if (cloudCont) cloudCont.style.display = 'block'; if (openBtn) { openBtn.onclick = function() { window.open(s, '_blank'); }; } } else { if (cloudCont) cloudCont.style.display = 'none'; if (imgEl) { imgEl.style.display = 'block'; imgEl.src = displaySrc; } } openModalPushState('imgModal'); }
-function deleteCurrentZoomedImage() { if (!currentZoomedId) return; showConfirm("¿Deseas eliminar permanentemente esta foto?", async () => { if (currentZoomedId === 'LOGO') { if (bizData.logoDriveId && gapiInited && gapi.client.getToken()) { try { await gapi.client.drive.files.delete({ fileId: bizData.logoDriveId }); } catch(e){ console.error(e); } } bizData.logo = ""; bizData.logoDriveId = ""; localStorage.setItem('copo_biz_data', JSON.stringify(bizData)); applyBusinessIdentity(); syncToCloud(); } else if (currentZoomedStaffIdx !== null) { const sIdx = currentZoomedStaffIdx; const shiftIdx = staff[sIdx].shifts.findIndex(sh => sh.id === currentZoomedId); if (shiftIdx !== -1) { staff[sIdx].shifts[shiftIdx].img = ""; saveStaff(); renderStaff(); syncToCloud(); } } else { const mIdx = movements.findIndex(m => m.id === currentZoomedId); if (mIdx !== -1) { movements[mIdx].img = ""; localStorage.setItem('copo_data', JSON.stringify(movements)); updateUI(); syncToCloud(); } } closeModal('imgModal'); closeModal('history-modal'); showMsg("Foto de registro eliminada."); currentZoomedId = null; currentZoomedStaffIdx = null; }); }
+function deleteCurrentZoomedImage() { if (!currentZoomedId) return; showConfirm("¿Deseas eliminar permanentemente esta foto?", async () => { if (currentZoomedId === 'LOGO') { if (bizData.logoDriveId && gapiInited && isGoogleTokenValid()) { try { await gapi.client.drive.files.delete({ fileId: bizData.logoDriveId }); } catch(e){ console.error(e); } } bizData.logo = ""; bizData.logoDriveId = ""; localStorage.setItem('copo_biz_data', JSON.stringify(bizData)); applyBusinessIdentity(); syncToCloud(); } else if (currentZoomedStaffIdx !== null) { const sIdx = currentZoomedStaffIdx; const shiftIdx = staff[sIdx].shifts.findIndex(sh => sh.id === currentZoomedId); if (shiftIdx !== -1) { staff[sIdx].shifts[shiftIdx].img = ""; saveStaff(); renderStaff(); syncToCloud(); } } else { const mIdx = movements.findIndex(m => m.id === currentZoomedId); if (mIdx !== -1) { movements[mIdx].img = ""; localStorage.setItem('copo_data', JSON.stringify(movements)); updateUI(); syncToCloud(); } } closeModal('imgModal'); closeModal('history-modal'); showMsg("Foto de registro eliminada."); currentZoomedId = null; currentZoomedStaffIdx = null; }); }
 window.clearMovementImage = function(id) { const mIdx = movements.findIndex(m => m.id === id); if (mIdx !== -1) { movements[mIdx].img = ""; localStorage.setItem('copo_data', JSON.stringify(movements)); closeModal('history-modal'); updateUI(); syncToCloud(); showMsg("Enlace de factura limpiado de forma segura."); } };
 
 function showMsg(msg) { document.getElementById('dialog-title').innerText = "Aviso"; document.getElementById('dialog-msg').innerText = msg; document.getElementById('dialog-buttons').innerHTML = `<button class="btn btn-pay" style="color:white;" onclick="closeDialog()">OK</button>`; openModalPushState('custom-dialog'); }

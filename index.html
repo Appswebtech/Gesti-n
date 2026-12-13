@@ -537,6 +537,7 @@ function resetLocalBusinessState() {
     mainSearchTags = [];
     cierreSearchTags = [];
     currentMovementTypeFilter = 'ALL';
+    window.maxVisibleMovements = 50;
 
     localStorage.removeItem('copo_data');
     localStorage.removeItem('copo_staff');
@@ -1086,7 +1087,7 @@ function changePin() { const currentPin = document.getElementById('current-pin-i
 
 function getFormatedDate(d) { let date = new Date(d); const days = ['dom','lun','mar','mié','jue','vie','sáb']; let dayName = days[date.getDay()]; let day = date.getDate().toString().padStart(2, '0'); let month = (date.getMonth() + 1).toString().padStart(2, '0'); let year = date.getFullYear(); let hours = date.getHours(); let minutes = date.getMinutes().toString().padStart(2, '0'); let seconds = date.getSeconds().toString().padStart(2, '0'); let ampm = hours >= 12 ? 'pm' : 'am'; hours = hours % 12 || 12; return `${dayName} ${day}/${month}/${year} ${hours}:${minutes}:${seconds}${ampm}`; }
 function formatDateSlash(isoString) { if(!isoString) return "--/--/----"; let d = new Date(isoString.includes('T') ? isoString : isoString + "T12:00:00"); let day = d.getDate().toString().padStart(2, '0'); let month = (d.getMonth() + 1).toString().padStart(2, '0'); return `${day}/${month}/${d.getFullYear()}`; }
-function formatTimeOnly(isoOrString) { if(!isoOrString) return "--:--"; let d = new Date(isoOrString); if(isNaN(d.getTime())) return isoOrString; let hours = d.getHours(); let minutes = d.getMinutes().toString().padStart(2, '0'); let ampm = hours >= 12 ? 'pm' : 'am'; hours = hours % 12 || 12; return `${hours}:${minutes}${ampm}`; }
+function formatTimeOnly(isoOrString) { if(!isoOrString) return "--:--"; let d = new Date(isoOrString); if(isNaN(d.getTime())) return isoOrString; let hours = d.getHours(); let minutes = dateMinutes = d.getMinutes().toString().padStart(2, '0'); let ampm = hours >= 12 ? 'pm' : 'am'; hours = hours % 12 || 12; return `${hours}:${minutes}${ampm}`; }
 function getDayName(isoOrString) { if(!isoOrString) return ""; let d = new Date(isoOrString); if(isNaN(d.getTime())) return ""; const days = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado']; return days[d.getDay()]; }
 function getFormatedTime(h) { const totalMin = Math.round(h * 60); return `${Math.floor(totalMin/60)}h ${totalMin%60}m`; }
 function formatVisual(num, decimals = 2) { const privacy = document.getElementById('privacy-switch')?.checked; if (privacy) return "****"; let fixed = Number(num || 0).toFixed(decimals); let parts = fixed.split('.'); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "."); return parts.length > 1 ? parts[0] + ',' + parts[1] : parts[0]; }
@@ -1102,6 +1103,7 @@ function moveStaffToTop(i) {
 
 function setMovementTypeFilter(filterType) {
     currentMovementTypeFilter = filterType || 'ALL';
+    window.maxVisibleMovements = 50;
     document.querySelectorAll('.mov-filter-btn').forEach(btn => btn.classList.remove('active'));
     const activeBtn = document.getElementById('filter-btn-' + currentMovementTypeFilter);
     if (activeBtn) activeBtn.classList.add('active');
@@ -1109,7 +1111,7 @@ function setMovementTypeFilter(filterType) {
 }
 
 function updateUI() {
-    const body = document.getElementById('history-body'); body.innerHTML = ""; let tin = 0, tout = 0, mBank = 0, mCash = 0;
+    const body = document.getElementById('history-body'); let tin = 0, tout = 0, mBank = 0, mCash = 0;
     movements.sort((x, y) => { let diff = new Date(x.date) - new Date(y.date); if (diff === 0) return x.id - y.id; return diff; });
     localStorage.setItem('copo_data', JSON.stringify(movements));
     let lastCapEfectivo = null, lastCapBanco = null;
@@ -1134,7 +1136,8 @@ function updateUI() {
     let hasKw = v !== "";
     let hasTypeFilter = currentMovementTypeFilter !== 'ALL';
     
-    let renderedCount = 0; let displayMovements = [...movements]; displayMovements.sort((x, y) => { let diff = new Date(y.date) - new Date(x.date); if (diff === 0) return y.id - x.id; return diff; });
+    let renderedCount = 0; let totalMatchedCount = 0; let rowsHtml = [];
+    let displayMovements = [...movements]; displayMovements.sort((x, y) => { let diff = new Date(y.date) - new Date(x.date); if (diff === 0) return y.id - x.id; return diff; });
 
     displayMovements.forEach(m => {
         if (hasTypeFilter) {
@@ -1167,7 +1170,10 @@ function updateUI() {
             match = tagMatch && kwMatch;
         }
         
-        if (!match) return; if (!hasTags && !hasKw && !hasTypeFilter && renderedCount >= window.maxVisibleMovements) return; renderedCount++;
+        if (!match) return;
+        totalMatchedCount++;
+        if (renderedCount >= window.maxVisibleMovements) return;
+        renderedCount++;
         
         let isAguinaldo = m.type === 'AGUINALDO' || m.type === 'PAYMENT_AGUINALDO' || (m.desc && m.desc.toLowerCase().includes('aguinaldo'));
         let effect = (m.type === 'IN' || m.type === 'ADJ_IN' || m.type === 'CAP_BASE' || m.type === 'CREDIT_PENDING') ? m.amount : -m.amount;
@@ -1176,14 +1182,16 @@ function updateUI() {
         let imgBtn = ""; if (m.img) { if (m.img.startsWith("http")) { imgBtn = `<button class="btn-add-img" onclick="zoomImage('${m.img}', ${m.id})" style="color:#25D366; font-size:1.2rem; background:none; border:none; padding:0; cursor:pointer;"><i class="fas fa-file-invoice"></i></button>`; } else { imgBtn = `<img src="${m.img}" class="img-preview-mini" onclick="zoomImage('${m.img}', ${m.id})">`; } } else { imgBtn = `<button class="btn-add-img" onclick="triggerFileSelect(${m.id})"><i class="fas fa-plus-circle"></i></button>`; }
         let creditActionHtml = isCredit ? `<button class="btn-icon" style="color:#25D366" onclick="openCreditReleaseModal(${m.id})"><i class="fas fa-handshake"></i></button>` : '';
         let isActivelyAffecting = m.affectProfit; let historialTag = m.historical ? ` (HISTÓRICO${isActivelyAffecting ? ' - AFECTA FLUJO' : ' - SILENCIOSO'})` : (isActivelyAffecting ? '' : ' [S/AFECTAR CUADROS]'); let usoExternoTag = isUsoExterno ? ' [USO EXTERNO]' : ''; let displayMethod = m.method; if(isTransfer) displayMethod = m.method === 'B2C' ? 'Banco ➔ Efectivo' : 'Efectivo ➔ Banco';
-        body.innerHTML += `<tr class="${isCap ? 'row-cap-base' : (isCredit ? 'row-credit-pending' : '')}"><td style="white-space:nowrap">${getFormatedDate(m.date)}</td><td>${m.desc}<br><small>${displayMethod}${isCap ? ' [SALDO FIJADO]' : (isCredit ? ' [CRÉDITO PENDIENTE]' : '')}${usoExternoTag}${historialTag}</small></td><td style="text-align:center">${imgBtn}</td><td class="${colorClass}" style="text-align:right; font-weight:bold;">₡${effectStr}</td><td style="text-align:right; white-space:nowrap;">${creditActionHtml}<button class="btn-icon" style="color:#0026ff" onclick="editMovement(${m.id})"><i class="fas fa-edit"></i></button><button class="btn-icon" style="color:#ff3b3b" onclick="deleteMovement(${m.id})"><i class="fas fa-trash"></i></button></td></tr>`;
+        rowsHtml.push(`<tr class="${isCap ? 'row-cap-base' : (isCredit ? 'row-credit-pending' : '')}"><td style="white-space:nowrap">${getFormatedDate(m.date)}</td><td>${m.desc}<br><small>${displayMethod}${isCap ? ' [SALDO FIJADO]' : (isCredit ? ' [CRÉDITO PENDIENTE]' : '')}${usoExternoTag}${historialTag}</small></td><td style="text-align:center">${imgBtn}</td><td class="${colorClass}" style="text-align:right; font-weight:bold;">₡${effectStr}</td><td style="text-align:right; white-space:nowrap;">${creditActionHtml}<button class="btn-icon" style="color:#0026ff" onclick="editMovement(${m.id})"><i class="fas fa-edit"></i></button><button class="btn-icon" style="color:#ff3b3b" onclick="deleteMovement(${m.id})"><i class="fas fa-trash"></i></button></td></tr>`);
     });
 
-    if (renderedCount === 0 && (hasTypeFilter || hasTags || hasKw)) {
+    if (rowsHtml.length === 0 && (hasTypeFilter || hasTags || hasKw)) {
         body.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#666; padding:18px;">No hay movimientos que coincidan con el filtro seleccionado</td></tr>`;
+    } else {
+        body.innerHTML = rowsHtml.join('');
     }
 
-    document.getElementById('mov-counter-val').innerText = renderedCount; const ctrlArea = document.getElementById('history-controls-area'); if (ctrlArea) { if (!hasTags && !hasKw && !hasTypeFilter && movements.length > window.maxVisibleMovements) { ctrlArea.style.display = 'flex'; } else { ctrlArea.style.display = 'none'; } }
+    document.getElementById('mov-counter-val').innerText = renderedCount; const ctrlArea = document.getElementById('history-controls-area'); if (ctrlArea) { if (totalMatchedCount > renderedCount) { ctrlArea.style.display = 'flex'; } else { ctrlArea.style.display = 'none'; } }
     document.getElementById('val-bank').innerText = "₡" + formatVisual(mBank, 2); document.getElementById('val-cash').innerText = "₡" + formatVisual(mCash, 2); document.getElementById('total-balance').innerText = "₡" + formatVisual(mBank + mCash, 2); document.getElementById('net-profit').innerText = "₡" + formatVisual((tin - tout) + virtualProfitBase, 2);
 }
 
@@ -1263,7 +1271,7 @@ function processTableFile(input) {
 
 function exportDataBackup() { const backupPackage = { version: "11.8", exportDate: new Date().toISOString(), copo_pin_hash: secure_pin_hash, copo_data: movements, copo_staff: staff, copo_cierres: cierres, copo_trash: trashMovements, copo_trash_planilla: trashPlanilla, copo_virtual_profit: virtualProfitBase, copo_last_reset: lastResetDate, bizData: bizData, copo_tags: savedTags, copo_deleted_shifts: deletedShiftIds, copo_linked_email: linkedGoogleEmail }; const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupPackage)); const downloadAnchor = document.createElement('a'); downloadAnchor.setAttribute("href", dataStr); downloadAnchor.setAttribute("download", `Respaldo_Contable_GestionTotal_${new Date().toISOString().slice(0,10)}.json`); document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove(); showMsg("Copia de seguridad exportada con éxito."); }
 function importDataBackup(input) { const file = input.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = function(e) { try { const importedPackage = JSON.parse(e.target.result); if (!importedPackage.copo_data || !importedPackage.copo_pin_hash || !importedPackage.copo_staff) { return showMsg("Error: Archivo inválido."); } showConfirm("¿Está seguro de restaurar esta copia de seguridad?", () => { localStorage.setItem('copo_pin_hash', importedPackage.copo_pin_hash); localStorage.setItem('copo_data', JSON.stringify(importedPackage.copo_data)); localStorage.setItem('copo_staff', JSON.stringify(importedPackage.copo_staff)); localStorage.setItem('copo_cierres', JSON.stringify(importedPackage.copo_cierres || [])); localStorage.setItem('copo_trash', JSON.stringify(importedPackage.copo_trash || [])); localStorage.setItem('copo_trash_planilla', JSON.stringify(importedPackage.copo_trash_planilla || [])); localStorage.setItem('copo_virtual_profit', importedPackage.copo_virtual_profit || 0); localStorage.setItem('copo_last_reset', importedPackage.copo_last_reset || new Date(0).toISOString()); if(importedPackage.copo_tags) { localStorage.setItem('copo_tags', JSON.stringify(importedPackage.copo_tags)); savedTags = importedPackage.copo_tags; } localStorage.setItem('copo_deleted_shifts', JSON.stringify(importedPackage.copo_deleted_shifts || [])); let bData = importedPackage.bizData || { name: "Gestión Total", owner: "", logo: "", logoDriveId: "" }; localStorage.setItem('copo_biz_data', JSON.stringify(bData)); if (importedPackage.copo_linked_email) { setLinkedGoogleEmail(importedPackage.copo_linked_email); } secure_pin_hash = importedPackage.copo_pin_hash; movements = importedPackage.copo_data; staff = importedPackage.copo_staff; cierres = importedPackage.cierres || []; trashMovements = importedPackage.copo_trash || []; trashPlanilla = importedPackage.copo_trash_planilla || []; virtualProfitBase = parseFloat(importedPackage.copo_virtual_profit || 0); lastResetDate = importedPackage.copo_last_reset || new Date(0).toISOString(); deletedShiftIds = importedPackage.copo_deleted_shifts || []; bizData = bData; if(bizData.name) document.getElementById('biz-name-input').value = bizData.name; if(bizData.owner) document.getElementById('owner-name-input').value = bizData.owner; applyBusinessIdentity(); userInterruptedClock = false; setMainDateToNow(); updateUI(); renderStaff(); syncToCloud(); showMsg("¡Restauración Completa!"); }); } catch (err) { showMsg("Error crítico al procesar el archivo."); } input.value = ""; }; reader.readAsText(file); }
-function filtrarMovimientos() { updateUI(); }
+function filtrarMovimientos() { window.maxVisibleMovements = 50; updateUI(); }
 
 function saveStaff() { localStorage.setItem('copo_staff', JSON.stringify(staff)); }
 function toggleStaff(i) { staff[i].isOpen = !staff[i].isOpen; saveStaff(); renderStaff(); }

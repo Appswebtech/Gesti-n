@@ -55,9 +55,25 @@ input:disabled { background: #222; color: #666; cursor: not-allowed; border-colo
 .btn-grey { background: #444444; color: #ffffff; }
 .btn-danger-clear { background: #331111; color: #ff3b3b; width: 100%; padding: 18px; border-radius: 10px; cursor: pointer; border: 1px solid #442222; font-weight: bold; font-size: 0.8rem; margin-top: 20px; text-transform: uppercase; transition: 0.3s; }
 .search-container-flex { display: flex; gap: 10px; align-items: center; margin-bottom: 15px; background: #1a1a1a; padding: 10px; border-radius: 10px; border: 1px solid #333; }
-.count-badge { background: #0b0b0b; border: 1px solid #333; border-radius: 8px; padding: 12px; text-align: center; min-width: 65px; box-sizing: border-box; }
+.mov-filters-bar { display: flex; gap: 6px; align-items: stretch; width: 100%; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.mov-filters-bar::-webkit-scrollbar { display: none; }
+.count-badge { background: #0b0b0b; border: 1px solid #333; border-radius: 8px; padding: 8px 10px; text-align: center; min-width: 58px; box-sizing: border-box; cursor: pointer; flex-shrink: 0; }
 .count-badge small { display: block; font-size: 0.55rem; color: #888; font-weight: bold; text-transform: uppercase; line-height: 1; margin-bottom: 4px; }
 .count-badge span { font-size: 1rem; font-weight: bold; color: #0026ff; display: block; line-height: 1; }
+.count-badge.active { border-color: #0026ff; background: rgba(0, 38, 255, 0.14); box-shadow: 0 0 8px rgba(0, 38, 255, 0.35); }
+.mov-filter-btn { border-radius: 8px; padding: 8px 10px; font-size: 0.72rem; font-weight: bold; cursor: pointer; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; transition: 0.2s; flex: 1 0 auto; font-family: inherit; }
+.filter-in { background: rgba(37, 211, 102, 0.12); border: 1px solid #25D366; color: #25D366; }
+.filter-in.active { background: #25D366; color: #000000; border-color: #ffffff; box-shadow: 0 0 10px rgba(37, 211, 102, 0.45); }
+.filter-out { background: rgba(255, 59, 59, 0.12); border: 1px solid #ff3b3b; color: #ff3b3b; }
+.filter-out.active { background: #ff3b3b; color: #ffffff; border-color: #ffffff; box-shadow: 0 0 10px rgba(255, 59, 59, 0.45); }
+.filter-transfer { background: rgba(255, 140, 0, 0.14); border: 1px solid #ff8c00; color: #ff8c00; }
+.filter-transfer.active { background: #ff8c00; color: #ffffff; border-color: #ffffff; box-shadow: 0 0 10px rgba(255, 140, 0, 0.5); }
+.filter-ext { background: rgba(0, 38, 255, 0.16); border: 1px solid #0026ff; color: #4d79ff; }
+.filter-ext.active { background: #0026ff; color: #ffffff; border-color: #ffffff; box-shadow: 0 0 10px rgba(0, 38, 255, 0.5); }
+.filter-cap { background: rgba(255, 204, 0, 0.12); border: 1px solid #ffcc00; color: #ffcc00; }
+.filter-cap.active { background: #ffcc00; color: #000000; border-color: #ffffff; box-shadow: 0 0 10px rgba(255, 204, 0, 0.45); }
+.filter-cred { background: rgba(155, 89, 182, 0.15); border: 1px solid #9b59b6; color: #bb77d6; }
+.filter-cred.active { background: #9b59b6; color: #ffffff; border-color: #ffffff; box-shadow: 0 0 10px rgba(155, 89, 182, 0.5); }
 .history-wrapper { background: #1a1a1a; border-radius: 12px; border: 1px solid #333; max-height: 350px; overflow-y: auto; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 th { padding: 10px; text-align: left; color: #888; border-bottom: 1px solid #333; white-space: nowrap; }
@@ -191,13 +207,21 @@ input:checked + .slider:before { transform: translateX(20px); }
         </div>
 
         <div class="search-container-flex" style="flex-wrap: wrap;">
-            <div class="search-input-wrapper" style="flex:1; display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#0b0b0b; border:1px solid #333; border-radius:10px; padding:5px 10px; position:relative; min-width: 250px;">
+            <div class="search-input-wrapper" style="flex:1; display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#0b0b0b; border:1px solid #333; border-radius:10px; padding:5px 10px; position:relative; min-width: 100%; box-sizing: border-box;">
                 <div id="search-pills-container" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
                 <input type="text" id="buscador" onkeydown="handleSearchInput(event, 'main')" placeholder="🔍 Escribe palabra y presiona Enter..." style="border:none; background:transparent; outline:none; flex:1; min-width:120px; padding:5px; margin:0; box-shadow:none; color:white;">
                 <button class="tags-btn-icon" style="position:static; transform:none; padding:5px; background:none; border:none; cursor:pointer;" onclick="toggleSearchTagsDropdown(event, 'main')">🏷️</button>
                 <div id="main-search-tags-dropdown" class="tags-dropdown" style="top:100%; position:absolute; left:0; width:100%; box-sizing:border-box;"></div>
             </div>
-            <div class="count-badge"><small>Movs</small><span id="mov-counter-val">0</span></div>
+            <div class="mov-filters-bar">
+                <button type="button" id="filter-btn-ALL" class="count-badge mov-filter-btn active" onclick="setMovementTypeFilter('ALL')"><small>Movs</small><span id="mov-counter-val">0</span></button>
+                <button type="button" id="filter-btn-IN" class="mov-filter-btn filter-in" onclick="setMovementTypeFilter('IN')">Ingresos</button>
+                <button type="button" id="filter-btn-OUT" class="mov-filter-btn filter-out" onclick="setMovementTypeFilter('OUT')">Egresos</button>
+                <button type="button" id="filter-btn-TRANSFER" class="mov-filter-btn filter-transfer" onclick="setMovementTypeFilter('TRANSFER')">Mover Dinero</button>
+                <button type="button" id="filter-btn-ADJ_OUT" class="mov-filter-btn filter-ext" onclick="setMovementTypeFilter('ADJ_OUT')">Uso Externo</button>
+                <button type="button" id="filter-btn-CAP_BASE" class="mov-filter-btn filter-cap" onclick="setMovementTypeFilter('CAP_BASE')">Fijar Saldo Real</button>
+                <button type="button" id="filter-btn-CREDIT_PENDING" class="mov-filter-btn filter-cred" onclick="setMovementTypeFilter('CREDIT_PENDING')">Créditos</button>
+            </div>
         </div>
 
         <div class="history-wrapper">
@@ -315,6 +339,7 @@ let userInterruptedClock = false; window.isBackgroundSyncInProgress = false; win
 
 let mainSearchTags = [];
 let cierreSearchTags = [];
+let currentMovementTypeFilter = 'ALL';
 window.isNavigatingBack = false;
 
 // -------------------------------------------------------------
@@ -511,6 +536,7 @@ function resetLocalBusinessState() {
     papeleraChecked = false;
     mainSearchTags = [];
     cierreSearchTags = [];
+    currentMovementTypeFilter = 'ALL';
 
     localStorage.removeItem('copo_data');
     localStorage.removeItem('copo_staff');
@@ -527,6 +553,9 @@ function resetLocalBusinessState() {
 
     if (document.getElementById('biz-name-input')) document.getElementById('biz-name-input').value = bizData.name;
     if (document.getElementById('owner-name-input')) document.getElementById('owner-name-input').value = "";
+    document.querySelectorAll('.mov-filter-btn').forEach(btn => btn.classList.remove('active'));
+    const allFilterBtn = document.getElementById('filter-btn-ALL');
+    if (allFilterBtn) allFilterBtn.classList.add('active');
     renderSearchPills('main');
     renderSearchPills('cierre');
     applyBusinessIdentity();
@@ -1071,6 +1100,14 @@ function moveStaffToTop(i) {
     }
 }
 
+function setMovementTypeFilter(filterType) {
+    currentMovementTypeFilter = filterType || 'ALL';
+    document.querySelectorAll('.mov-filter-btn').forEach(btn => btn.classList.remove('active'));
+    const activeBtn = document.getElementById('filter-btn-' + currentMovementTypeFilter);
+    if (activeBtn) activeBtn.classList.add('active');
+    updateUI();
+}
+
 function updateUI() {
     const body = document.getElementById('history-body'); body.innerHTML = ""; let tin = 0, tout = 0, mBank = 0, mCash = 0;
     movements.sort((x, y) => { let diff = new Date(x.date) - new Date(y.date); if (diff === 0) return x.id - y.id; return diff; });
@@ -1095,10 +1132,19 @@ function updateUI() {
     const buscadorInp = document.getElementById('buscador'); const v = buscadorInp ? buscadorInp.value.toLowerCase().trim() : ""; 
     let hasTags = mainSearchTags.length > 0;
     let hasKw = v !== "";
+    let hasTypeFilter = currentMovementTypeFilter !== 'ALL';
     
     let renderedCount = 0; let displayMovements = [...movements]; displayMovements.sort((x, y) => { let diff = new Date(y.date) - new Date(x.date); if (diff === 0) return y.id - x.id; return diff; });
 
     displayMovements.forEach(m => {
+        if (hasTypeFilter) {
+            if (currentMovementTypeFilter === 'IN') {
+                if (m.type !== 'IN' && m.type !== 'ADJ_IN') return;
+            } else if (m.type !== currentMovementTypeFilter) {
+                return;
+            }
+        }
+
         let isCap = m.type === 'CAP_BASE'; let isCredit = m.type === 'CREDIT_PENDING'; let isUsoExterno = m.type === 'ADJ_OUT'; let isTransfer = m.type === 'TRANSFER';
         let buscaMetodo = m.method ? m.method.toLowerCase() : ""; 
         let buscaDesc = m.desc ? m.desc.toLowerCase() : ""; 
@@ -1121,7 +1167,7 @@ function updateUI() {
             match = tagMatch && kwMatch;
         }
         
-        if (!match) return; if (!hasTags && !hasKw && renderedCount >= window.maxVisibleMovements) return; renderedCount++;
+        if (!match) return; if (!hasTags && !hasKw && !hasTypeFilter && renderedCount >= window.maxVisibleMovements) return; renderedCount++;
         
         let isAguinaldo = m.type === 'AGUINALDO' || m.type === 'PAYMENT_AGUINALDO' || (m.desc && m.desc.toLowerCase().includes('aguinaldo'));
         let effect = (m.type === 'IN' || m.type === 'ADJ_IN' || m.type === 'CAP_BASE' || m.type === 'CREDIT_PENDING') ? m.amount : -m.amount;
@@ -1133,7 +1179,11 @@ function updateUI() {
         body.innerHTML += `<tr class="${isCap ? 'row-cap-base' : (isCredit ? 'row-credit-pending' : '')}"><td style="white-space:nowrap">${getFormatedDate(m.date)}</td><td>${m.desc}<br><small>${displayMethod}${isCap ? ' [SALDO FIJADO]' : (isCredit ? ' [CRÉDITO PENDIENTE]' : '')}${usoExternoTag}${historialTag}</small></td><td style="text-align:center">${imgBtn}</td><td class="${colorClass}" style="text-align:right; font-weight:bold;">₡${effectStr}</td><td style="text-align:right; white-space:nowrap;">${creditActionHtml}<button class="btn-icon" style="color:#0026ff" onclick="editMovement(${m.id})"><i class="fas fa-edit"></i></button><button class="btn-icon" style="color:#ff3b3b" onclick="deleteMovement(${m.id})"><i class="fas fa-trash"></i></button></td></tr>`;
     });
 
-    document.getElementById('mov-counter-val').innerText = renderedCount; const ctrlArea = document.getElementById('history-controls-area'); if (ctrlArea) { if (!hasTags && !hasKw && movements.length > window.maxVisibleMovements) { ctrlArea.style.display = 'flex'; } else { ctrlArea.style.display = 'none'; } }
+    if (renderedCount === 0 && (hasTypeFilter || hasTags || hasKw)) {
+        body.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#666; padding:18px;">No hay movimientos que coincidan con el filtro seleccionado</td></tr>`;
+    }
+
+    document.getElementById('mov-counter-val').innerText = renderedCount; const ctrlArea = document.getElementById('history-controls-area'); if (ctrlArea) { if (!hasTags && !hasKw && !hasTypeFilter && movements.length > window.maxVisibleMovements) { ctrlArea.style.display = 'flex'; } else { ctrlArea.style.display = 'none'; } }
     document.getElementById('val-bank').innerText = "₡" + formatVisual(mBank, 2); document.getElementById('val-cash').innerText = "₡" + formatVisual(mCash, 2); document.getElementById('total-balance').innerText = "₡" + formatVisual(mBank + mCash, 2); document.getElementById('net-profit').innerText = "₡" + formatVisual((tin - tout) + virtualProfitBase, 2);
 }
 
